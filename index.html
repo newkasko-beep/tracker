@@ -1,0 +1,1499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0a0a0a" />
+  <title>90-Day Plan + Nutrition Tracker — s.x.traveler</title>
+  <meta name="description" content="Adaptive 90-day training plan with hike substitution and daily macro tracking. Sources: @TIFFxDAN & @DantheHIITMan." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=JetBrains+Mono:wght@400;500;700&family=Archivo+Narrow:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { background: #0a0a0a; color: #f5f5f0; min-height: 100vh; }
+    body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    .font-display { font-family: 'Anton', 'Impact', sans-serif; letter-spacing: 0.01em; }
+    .font-mono { font-family: 'JetBrains Mono', 'Courier New', monospace; }
+    .font-narrow { font-family: 'Archivo Narrow', 'Helvetica Neue', sans-serif; }
+
+    @keyframes fadeInUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .row-enter { animation: fadeInUp 0.3s ease-out both; }
+
+    @keyframes expandOpen { from { opacity: 0; max-height: 0; } to { opacity: 1; max-height: 1500px; } }
+    .expand-open { animation: expandOpen 0.3s ease-out both; overflow: hidden; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .grain::before {
+      content: ''; position: fixed; inset: 0; pointer-events: none; opacity: 0.035; z-index: 1;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    input, select { background: #0d0d0d; border: 1px solid #2a2a2a; color: #f5f5f0; padding: 8px 10px; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    input:focus, select:focus { outline: 1px solid #c5ff00; }
+    input[type="date"], input[type="number"] { color-scheme: dark; }
+    input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
+    button { font-family: 'JetBrains Mono', monospace; cursor: pointer; transition: all 0.15s ease; }
+
+    .day-card { transition: background 0.15s ease, border-color 0.15s ease; cursor: pointer; }
+    .day-card:hover:not(.expanded) { background: #161616 !important; }
+
+    #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0a0a0a; z-index: 999; font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.25em; color: #c5ff00; }
+    #loading.hidden { display: none; }
+
+    .macro-input { width: 60px; text-align: center; }
+
+    /* Responsive layout */
+    .grid-row-desktop { display: grid; grid-template-columns: 56px 56px 64px 1fr 70px 78px; gap: 10px; align-items: center; padding: 11px 14px; }
+    .grid-row-mobile  { display: none; }
+    @media (max-width: 740px) {
+      .grid-row-desktop { display: none; }
+      .grid-row-mobile  { display: block; padding: 12px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="loading">LOADING TRACKER...</div>
+  <div id="root"></div>
+
+  <script type="text/babel" data-type="module">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // ===== ICONS =====
+    const I = ({ children, size = 14, style = {}, fill = 'none' }) =>
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'inline-block', verticalAlign: 'middle', ...style }}>{children}</svg>;
+    const PlayIcon  = (p) => <I {...p} fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></I>;
+    const CheckIcon = (p) => <I {...p}><polyline points="20 6 9 17 4 12"/></I>;
+    const DumbbellIcon = (p) => <I {...p}><path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l-1.768 1.767a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1-2.828-2.829l2.828-2.828a2 2 0 1 1 2.829 2.828l1.767-1.768a2 2 0 1 1 2.829 2.829z"/></I>;
+    const FlameIcon = (p) => <I {...p}><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></I>;
+    const MoonIcon  = (p) => <I {...p}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></I>;
+    const MountainIcon = (p) => <I {...p}><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></I>;
+    const ChevronIcon = (p) => <I {...p}><polyline points="6 9 12 15 18 9"/></I>;
+    const DownloadIcon = (p) => <I {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></I>;
+    const UploadIcon = (p) => <I {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></I>;
+
+    // ===== VIDEOS DATA =====
+    const STRENGTH = '#c5ff00';
+    const CARDIO = '#ff4a1a';
+    const HIKE = '#00d4ff';
+    const REST_COLOR = '#666';
+
+    const VIDEOS = {
+      P1: { title: 'Day 8: 30 Min BACK & BICEPS Dumbbell Workout // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=Baa2r3PDFQo' },
+      P2: { title: 'Day 4: 30 Min EXPLOSIVE BACK & BICEPS // 6WS2', dur: 30, url: 'https://www.youtube.com/watch?v=NnnHe0yTV5M' },
+      P3: { title: 'Day 24: 40 Min TOUGH BACK & BICEPS // 6WS1', dur: 30, url: 'https://www.youtube.com/watch?v=PirlPHirrh0' },
+      P4: { title: '30 Min Dumbbell Back and Bicep Workout', dur: 30, url: 'https://www.youtube.com/watch?v=1tHZ-hUH2P8' },
+      P5: { title: 'Sculpt Your Back and Biceps in 30 Min', dur: 30, url: 'https://www.youtube.com/watch?v=46Qp2R01_bM' },
+      P6: { title: 'Back, Biceps & Abs Strength Workout', dur: 30, url: 'https://www.youtube.com/watch?v=vXOp-qnVNJs' },
+      P7: { title: 'Day 12: 40 Min BACK AND BICEP // 6WS1', dur: 30, url: 'https://www.youtube.com/watch?v=CJAuoiOI73w' },
+      P8: { title: 'Day 29: 30 Min CHALLENGING BACK & CALVES // 6WS1', dur: 30, url: 'https://www.youtube.com/watch?v=-JVAWVkUTYs' },
+      P9: { title: 'Day 28: 30 Min BUILD BACK & BICEPS + Abs // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=Ucf4bhoUMO8' },
+      P10: { title: 'Day 18: 30 Min BACK & GLUTE SUPERSETS // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=peZ5P6csjnQ' },
+      PU1: { title: 'Day 6: 30 Min PUSH DAY CHEST & SHOULDER // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=istrblWpRDs' },
+      PU2: { title: 'Day 17: 30 Min ULTIMATE PUSH WORKOUT // 6WS2', dur: 30, url: 'https://www.youtube.com/watch?v=hNiv_fiyDks' },
+      PU3: { title: 'Day 2: 30 Min CHEST & TRICEP // 6WS2', dur: 30, url: 'https://www.youtube.com/watch?v=U2DPEg91bAc' },
+      PU4: { title: 'Day 11: 30 Min CHEST AND TRICEP // 6WS1', dur: 30, url: 'https://www.youtube.com/watch?v=_TqrKYujoCY' },
+      PU5: { title: 'Day 12: 30 Min SHOULDERS & TRICEPS Supersets // 6WS2', dur: 30, url: 'https://www.youtube.com/watch?v=c_vB_jqgPDk' },
+      PU6: { title: 'Day 13: 30 Min SOLID UPPER BODY // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=k41VqE4agos' },
+      PU7: { title: 'Day 26: 30 Min CHEST & TRICEP High Volume // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=hkeLoBUbY00' },
+      PU8: { title: 'Day 26: 30 Min LARGER CHEST + PUSH UPS // 6WS1', dur: 30, url: 'https://www.youtube.com/watch?v=PI1jkxzqAv0' },
+      PU9: { title: 'Day 22: 40 Min Dumbbell PUSH // 6WS1', dur: 30, url: 'https://www.youtube.com/watch?v=TF1-Dt7IKLA' },
+      PU10: { title: 'Day 38: 30 Min BOULDER Shoulders // 6WS2', dur: 30, url: 'https://www.youtube.com/watch?v=Jab1Mo-WR9o' },
+      PU11: { title: 'Day 9: 30 Min DUMBBELL ARM Slow & Controlled // 6WS2', dur: 30, url: 'https://www.youtube.com/watch?v=gsPz4Sd30_U' },
+      PU12: { title: 'Day 12: 30 Min STRONG ARMS & ABS // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=5rrBpKf7ivs' },
+      PU13: { title: '20 MIN UPPER BODY Isometric + Dynamic', dur: 20, url: 'https://www.youtube.com/watch?v=RjHPT58P91Q' },
+      L1: { title: 'Day 1: 30 Min LEG DAY // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=JGQ935Pvk_g' },
+      L2: { title: 'Day 21: 30 Min DUMBBELL LEG WORKOUT // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=nZW9PElcDys' },
+      L3: { title: 'Day 23: 40 Min QUADS, HAMS, GLUTS & CALVES // 6WS1', dur: 30, url: 'https://www.youtube.com/watch?v=-v98vVNO99A' },
+      L4: { title: '40 Min Home Leg Workout MASH UP', dur: 30, url: 'https://www.youtube.com/watch?v=lbHmvUKhKhA' },
+      L5: { title: '30 Min LEG WORKOUT FROM HELL', dur: 30, url: 'https://www.youtube.com/watch?v=vK_DQYimccw' },
+      L6: { title: 'Day 24: 30 Min Lower Body SUPERSETS // 6WS2', dur: 30, url: 'https://www.youtube.com/watch?v=APscGdFh5rU' },
+      U1: { title: 'Day 2: 30 Min TOTAL UPPER BODY // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=fJQmoPKvjTg' },
+      U2: { title: 'Day 22: 30 Min FULL BODY SUPERSET // 6WS2', dur: 30, url: 'https://www.youtube.com/watch?v=1XWscS8h0m8' },
+      U3: { title: 'The Ultimate 25 Min Upper Body Workout', dur: 25, url: 'https://www.youtube.com/watch?v=fkZq3ZnrXn8' },
+      U4: { title: '25 Min UPPER Body Burner', dur: 25, url: 'https://www.youtube.com/watch?v=OXmo07BNEQI' },
+      U5: { title: '25 Min Full Body Dumbbell Workout', dur: 25, url: 'https://www.youtube.com/watch?v=N05p3wToB_o' },
+      U6: { title: '25 Min Full Body Dumbbell for Busy People', dur: 25, url: 'https://www.youtube.com/watch?v=sDF08spBdTo' },
+      U7: { title: '25 Min FULL BODY Dumbbell + HIIT', dur: 25, url: 'https://www.youtube.com/watch?v=eqTF-rDHm2I' },
+      H1: { title: 'Day 5: 30 Min FAT BURNING HIIT // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=lgh5_cBG3Io' },
+      H2: { title: '30 Min No Repeats HIIT Cardio', dur: 30, url: 'https://www.youtube.com/watch?v=kJ-3g9pzJdQ' },
+      H3: { title: '30 Min Intense HIIT For Fat Burn', dur: 30, url: 'https://www.youtube.com/watch?v=4nPKyvKmFi0' },
+      H4: { title: '30 Min Fat Burning HIIT at Home', dur: 30, url: 'https://www.youtube.com/watch?v=hUdaTPMi6es' },
+      H5: { title: '30 Min Full Body Cardio HIIT', dur: 30, url: 'https://www.youtube.com/watch?v=hJY3moMrMMM' },
+      H6: { title: '30 Min FULL BODY CARDIO HIIT', dur: 30, url: 'https://www.youtube.com/watch?v=zwzY0211jzw' },
+      H7: { title: 'BURN 500 CAL 30 Min FULL BODY HIIT', dur: 30, url: 'https://www.youtube.com/watch?v=9zt6Hc84rjg' },
+      H8: { title: 'Burn 350 Cal in 25 Min — HIIT + Abs', dur: 25, url: 'https://www.youtube.com/watch?v=-0PfFYZtYHE' },
+      H9: { title: '20 Min Full Body Cardio HIIT [NO REPEAT]', dur: 20, url: 'https://www.youtube.com/watch?v=M0uO8X3_tEA' },
+      H10: { title: 'Day 10: 30 Min SUPER SWEATY HIIT // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=Yg15MEZPrX4' },
+      H11: { title: 'Day 15: 30 Min INTENSE HIIT // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=Vi0MznKsueY' },
+      H12: { title: 'Day 20: 30 Min KILLER HIIT CARDIO // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=8voeo-zBiJE' },
+      H13: { title: 'Day 25: 30 Min KILLER CARDIO HIIT // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=eKmLveNKs8o' },
+      H14: { title: 'Day 30: 30 Min HARDCORE HIIT // 6WS3', dur: 30, url: 'https://www.youtube.com/watch?v=vHL5BSAppGA' },
+      H15: { title: '30 Min KILLER HIIT + Dumbbells', dur: 30, url: 'https://www.youtube.com/watch?v=vzWPuKcKkJg' },
+      H16: { title: 'Day 11: 30 Min DUMBBELL HIIT + ABS // 6WS2', dur: 30, url: 'https://www.youtube.com/watch?v=GB3kMRTr_w4' },
+      H17: { title: '30 Min Hardcore HIIT [500+ Calories]', dur: 30, url: 'https://www.youtube.com/watch?v=HtwkEdFf-kw' },
+      H18: { title: '20 Min FULL BODY CARDIO HIIT', dur: 20, url: 'https://www.youtube.com/watch?v=ARa0LSbt8BY' },
+      H19: { title: '20 Min CARDIO HIIT — ALL STANDING', dur: 20, url: 'https://www.youtube.com/watch?v=85evkktu56o' },
+      H20: { title: '20 Min HIIT Full Body [No Repeats]', dur: 20, url: 'https://www.youtube.com/watch?v=wppLAEXbtOs' },
+      H21: { title: '20 MIN CARDIO HIIT — Full Body', dur: 20, url: 'https://www.youtube.com/watch?v=IBEfCSJeop4' },
+      H22: { title: '20 Min TABATA HIIT 400 Cal', dur: 20, url: 'https://www.youtube.com/watch?v=cAdnyva1x3o' },
+      H23: { title: '20 Min Fat Burning HIIT', dur: 20, url: 'https://www.youtube.com/watch?v=-hSma-BRzoo' },
+      H24: { title: '20 MIN CARDIO HIIT — ALL STANDING', dur: 20, url: 'https://www.youtube.com/watch?v=fleFCoQmF6I' },
+      H25: { title: '20 Min HIIT (No Jumping)', dur: 20, url: 'https://www.youtube.com/watch?v=ZQ9GmBmUmuA' },
+      H26: { title: '20 Min Fat Burning HIIT — All Standing', dur: 20, url: 'https://www.youtube.com/watch?v=1V3LgKFZ3dI' },
+      H27: { title: '20 Min KILLER HIIT Full Body', dur: 20, url: 'https://www.youtube.com/watch?v=lCQhXjnfv7Y' },
+      H28: { title: '20 Min FAT BURNING HIIT Kicked My Ass!', dur: 20, url: 'https://www.youtube.com/watch?v=rePARzu-1kk' },
+      H29: { title: '25 MIN INTENSE Dumbbell HIIT (No Jumping)', dur: 25, url: 'https://www.youtube.com/watch?v=Qoia960kas8' },
+      H30: { title: '25 Min Full Body HIIT Dumbbell', dur: 25, url: 'https://www.youtube.com/watch?v=dHGA4y-h13k' },
+      H31: { title: '25 Min UPPER BODY HIIT Dumbbells', dur: 25, url: 'https://www.youtube.com/watch?v=OBk-Z5pS4XQ' },
+      H34: { title: '30 Min Full Body Dumbbell Strength & HIIT', dur: 30, url: 'https://www.youtube.com/watch?v=gZPqmg-gqlo' },
+      H35: { title: '30 Min SWEATY Low Impact HIIT', dur: 30, url: 'https://www.youtube.com/watch?v=4RFX3ooPdNI' },
+      H36: { title: '30 Min Full Body HIIT with Dumbbells', dur: 30, url: 'https://www.youtube.com/watch?v=2Io0F0wEWlk' },
+      H37: { title: '30 Min Full Body Dumbbell HIIT Training', dur: 30, url: 'https://www.youtube.com/watch?v=czow6GlY_PA' },
+      H38: { title: '25 MIN FULL BODY HIIT (ADVANCED)', dur: 25, url: 'https://www.youtube.com/watch?v=TuJQ1A6F4Oc' },
+      H39: { title: '25 Min Full Body HIIT — ALL STANDING', dur: 25, url: 'https://www.youtube.com/watch?v=JfBfOTSIcyw' },
+      H40: { title: '25 Min Full Body HIIT [No Repeats]', dur: 25, url: 'https://www.youtube.com/watch?v=_3X4-3mU2z8' },
+      H41: { title: '25 Min Cardio HIIT & Abs', dur: 25, url: 'https://www.youtube.com/watch?v=a64v1_N5ZQQ' }
+    };
+
+    const TYPE_META = {
+      PULL: { color: STRENGTH, label: 'PULL', sym: '←', kind: 'strength' },
+      PUSH: { color: STRENGTH, label: 'PUSH', sym: '→', kind: 'strength' },
+      LEGS: { color: STRENGTH, label: 'LEGS', sym: '↓', kind: 'strength' },
+      UPPER: { color: STRENGTH, label: 'UPPER', sym: '⇅', kind: 'strength' },
+      HIIT: { color: CARDIO, label: 'HIIT', sym: '✺', kind: 'hiit' },
+      REST: { color: REST_COLOR, label: 'REST', sym: '○', kind: 'rest' }
+    };
+
+    // ===== MACRO TARGETS =====
+    const MACRO_TARGETS = {
+      rest:      { protein: 160, fat: 80, carbs: 150, sugar: 30, label: 'REST DAY',         color: REST_COLOR },
+      hiit:      { protein: 160, fat: 70, carbs: 180, sugar: 35, label: 'HIIT DAY',         color: CARDIO },
+      strength:  { protein: 160, fat: 70, carbs: 200, sugar: 40, label: 'STRENGTH DAY',     color: STRENGTH },
+      hikeShort: { protein: 160, fat: 80, carbs: 280, sugar: 50, label: 'SHORT HIKE 2–3H',  color: HIKE },
+      hikeLong:  { protein: 160, fat: 80, carbs: 380, sugar: 60, label: 'LONG HIKE 4–6H',   color: HIKE },
+      hikeMega:  { protein: 170, fat: 90, carbs: 450, sugar: 70, label: 'MEGA HIKE 6H+',    color: HIKE }
+    };
+
+    const calcCals = (m) => Math.round((m.protein || 0) * 4 + (m.carbs || 0) * 4 + (m.fat || 0) * 9);
+
+    // BMR for 80kg male, 39yo, 182cm (Mifflin-St Jeor)
+    const BMR = 1750;
+    // Sedentary base TDEE without intentional workout (BMR × 1.2)
+    const REST_DAY_TDEE = Math.round(BMR * 1.2);
+
+    function estimateWorkoutKcal(planDay) {
+      if (!planDay || planDay.type === 'REST') return 0;
+      const v = planDay.videoId ? VIDEOS[planDay.videoId] : null;
+      const dur = v?.dur || 30;
+      // Approximate METs by type
+      const mets = { PULL: 5.5, PUSH: 5.5, UPPER: 5.5, LEGS: 6.5, HIIT: 8.5 };
+      // kcal = METs × 3.5 × weight(kg) / 200 × minutes
+      return Math.round((mets[planDay.type] || 5) * 3.5 * 80 / 200 * dur);
+    }
+
+    function totalBurnedAutoEstimate(planDay, dd) {
+      let total = REST_DAY_TDEE;
+      if (dd?.workoutKcal) total += dd.workoutKcal;
+      else if (planDay && planDay.type !== 'REST' && (dd?.workoutDone)) total += estimateWorkoutKcal(planDay);
+      if (dd?.hikeKcal) total += dd.hikeKcal;
+      return total;
+    }
+
+    function balanceMeta(net) {
+      // net = burned - consumed. Positive = deficit (good for fat loss)
+      if (net === null || net === undefined || isNaN(net)) return { color: '#666', label: 'NO DATA' };
+      if (net > 700) return { color: '#ff4a1a', label: 'DEFICIT TOO BIG' };
+      if (net > 300) return { color: '#c5ff00', label: 'OPTIMAL DEFICIT' };
+      if (net > 0) return { color: '#ffaa00', label: 'MILD DEFICIT' };
+      if (net > -200) return { color: '#ffaa00', label: 'MAINTENANCE' };
+      if (net > -500) return { color: '#ff5599', label: 'SURPLUS' };
+      return { color: '#ff4a1a', label: 'BIG SURPLUS' };
+    }
+
+    // Combine manual macros + AI meal entries
+    function getDayMacros(dd) {
+      const manual = dd?.macros || {};
+      const meals = dd?.meals || [];
+      let p = manual.protein || 0, f = manual.fat || 0, c = manual.carbs || 0, s = manual.sugar || 0;
+      meals.forEach(m => {
+        p += m.protein || 0;
+        f += m.fat || 0;
+        c += m.carbs || 0;
+        s += m.sugar || 0;
+      });
+      return { protein: p, fat: f, carbs: c, sugar: s };
+    }
+
+    function hasAnyMacros(dd) {
+      const m = getDayMacros(dd);
+      return m.protein > 0 || m.fat > 0 || m.carbs > 0;
+    }
+
+    // ===== AI MEAL ANALYZER =====
+    const API_KEY_STORAGE = 'sxtraveler-claude-api-key-v1';
+
+    async function analyzeMealWithAI(text, apiKey, imageBase64 = null, imageMediaType = null) {
+      const hasImage = !!imageBase64;
+
+      const textPrompt = hasImage
+        ? `Analyze the macronutrient content of the meal shown in this photo${text ? ` and described as: "${text}"` : ''}. Use standard USDA food composition values. Estimate portion sizes from visual cues (plate size, utensils, hand references if visible).
+
+Respond with ONLY a valid JSON object (no markdown fences, no preamble, no commentary). Schema:
+{
+  "name": "<short meal name, max 50 chars>",
+  "protein": <integer grams>,
+  "fat": <integer grams>,
+  "carbs": <integer grams>,
+  "sugar": <integer grams, total sugars>,
+  "calories": <integer kcal>,
+  "breakdown": "<item-by-item with estimated grams, e.g. 'Chicken ~150g (35P 4F), rice ~120g (4P 35C), salad ~50g'>",
+  "confidence": "<high|medium|low>"
+}
+
+Rules:
+- For photo analysis, confidence should usually be "medium" or "low" unless portions are very clear
+- Round to integers; calories must equal protein*4 + carbs*4 + fat*9 (±5)
+- If you can't identify food at all, return {"error": "<reason>"}`
+        : `Analyze the macronutrient content of this meal using standard USDA food composition values. Be precise — this is for serious fitness tracking.
+
+Meal:
+${text}
+
+Respond with ONLY a valid JSON object (no markdown fences, no preamble, no commentary). Schema:
+{
+  "name": "<short meal name, max 50 chars>",
+  "protein": <integer grams>,
+  "fat": <integer grams>,
+  "carbs": <integer grams>,
+  "sugar": <integer grams, total sugars including natural>,
+  "calories": <integer kcal>,
+  "breakdown": "<one-sentence item breakdown, e.g. 'Chicken 35P 4F, rice 5P 45C, oil 14F'>",
+  "confidence": "<high|medium|low>"
+}
+
+Rules:
+- Round all numbers to integers
+- If quantity is ambiguous (e.g. "a bowl"), use typical adult portions and set confidence to "medium"
+- If you can't parse the meal at all, return {"error": "<reason>"}
+- Calories must equal protein*4 + carbs*4 + fat*9 (±5 rounding tolerance)`;
+
+      const content = hasImage
+        ? [
+            { type: 'image', source: { type: 'base64', media_type: imageMediaType, data: imageBase64 } },
+            { type: 'text', text: textPrompt }
+          ]
+        : textPrompt;
+
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-5',
+          max_tokens: 768,
+          messages: [{ role: 'user', content }]
+        })
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        let errMsg = `API error ${response.status}`;
+        try {
+          const errJson = JSON.parse(errText);
+          errMsg = errJson.error?.message || errMsg;
+        } catch (e) {}
+        throw new Error(errMsg);
+      }
+
+      const data = await response.json();
+      const textOut = data.content?.[0]?.text || '';
+      const cleaned = textOut.replace(/```json|```/g, '').trim();
+      let parsed;
+      try { parsed = JSON.parse(cleaned); }
+      catch (e) { throw new Error('AI response was not valid JSON. Try rephrasing the meal.'); }
+      if (parsed.error) throw new Error(parsed.error);
+      return parsed;
+    }
+
+    // ===== IMAGE COMPRESSION =====
+    async function compressImage(file, maxDim = 1024, quality = 0.85) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          canvas.toBlob(
+            (blob) => {
+              const reader = new FileReader();
+              reader.onloadend = () => {
+                const base64 = reader.result.split(',')[1];
+                resolve({ base64, mediaType: 'image/jpeg', previewUrl: reader.result });
+              };
+              reader.onerror = reject;
+              reader.readAsDataURL(blob);
+            },
+            'image/jpeg',
+            quality
+          );
+        };
+        img.onerror = reject;
+        const reader = new FileReader();
+        reader.onloadend = () => { img.src = reader.result; };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // ===== PLAN GEN =====
+    function generate90DayPlan() {
+      const PULL_SEQ = ['P1','P2','P3','P4','P5','P6','P7','P8','P9','P10','P1','P2','P3'];
+      const PUSH_SEQ = ['PU1','PU2','PU3','PU4','PU5','PU6','PU7','PU8','PU9','PU10','PU11','PU12','PU13'];
+      const LEGS_SEQ = ['L1','L2','L3','L4','L5','L6'];
+      const UPPER_SEQ = ['U1','U2','U3','U4','U5','U6','U7'];
+      const HIIT_SEQ = ['H1','H2','H3','H4','H5','H6','H7','H8','H9','H10','H11','H12','H13','H14','H15','H16','H17','H18','H19','H20','H21','H22','H23','H24','H25','H26','H27','H28','H29','H30','H31','H34','H35','H36','H37','H38','H39','H40','H41'];
+      const DOW = ['MON','TUE','WED','THU','FRI','SAT','SUN'];
+      let pI=0,puI=0,lI=0,uI=0,hI=0;
+      const plan = [];
+      for (let day = 1; day <= 90; day++) {
+        const week = Math.ceil(day / 7);
+        const dow = DOW[(day - 1) % 7];
+        let type = 'REST', videoId = null;
+        if (dow === 'MON') { type = 'PULL'; videoId = PULL_SEQ[pI++]; }
+        else if (dow === 'WED') { type = 'PUSH'; videoId = PUSH_SEQ[puI++]; }
+        else if (dow === 'FRI') {
+          if (week % 2 === 1) { type = 'UPPER'; videoId = UPPER_SEQ[uI++]; }
+          else { type = 'LEGS'; videoId = LEGS_SEQ[lI++]; }
+        }
+        else if (dow === 'TUE' || dow === 'THU' || dow === 'SAT') { type = 'HIIT'; videoId = HIIT_SEQ[hI++]; }
+        plan.push({ day, week, dow, type, videoId });
+      }
+      return plan;
+    }
+
+    // ===== STORAGE =====
+    const STORAGE_KEY = 'sxtraveler-90day-tracker-v2';
+    const START_KEY = 'sxtraveler-90day-tracker-start-v2';
+
+    // ===== HELPERS =====
+    function formatDate(startDateStr, dayOffset) {
+      if (!startDateStr) return null;
+      const d = new Date(startDateStr + 'T00:00:00');
+      d.setDate(d.getDate() + dayOffset - 1);
+      return d;
+    }
+    function fmtDateShort(d) {
+      if (!d) return null;
+      return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}`;
+    }
+    function todayDayNum(startDateStr) {
+      if (!startDateStr) return null;
+      const start = new Date(startDateStr + 'T00:00:00');
+      const today = new Date();
+      today.setHours(0,0,0,0);
+      const diff = Math.floor((today - start) / 86400000);
+      return diff >= 0 && diff < 90 ? diff + 1 : null;
+    }
+
+    function getDayMacroKey(planDay, dd) {
+      if (dd?.hike) {
+        return dd.hikeType === 'short' ? 'hikeShort' : dd.hikeType === 'long' ? 'hikeLong' : 'hikeMega';
+      }
+      if (planDay.type === 'REST') return 'rest';
+      if (planDay.type === 'HIIT') return 'hiit';
+      return 'strength';
+    }
+
+    function isWorkoutDoneForDay(planDay, dd) {
+      if (planDay.type === 'REST') return true; // REST day is "done" by default
+      return dd?.workoutDone || dd?.hike;
+    }
+
+    // ===== MAIN COMPONENT =====
+    function App() {
+      const plan = useMemo(() => generate90DayPlan(), []);
+      const [dayData, setDayData] = useState({});
+      const [startDate, setStartDate] = useState('');
+      const [expandedDay, setExpandedDay] = useState(null);
+      const [apiKey, setApiKey] = useState('');
+      const [showApiSetup, setShowApiSetup] = useState(false);
+      const fileInputRef = useRef(null);
+
+      useEffect(() => {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) setDayData(JSON.parse(raw));
+          const sd = localStorage.getItem(START_KEY);
+          if (sd) setStartDate(sd);
+          const ak = localStorage.getItem(API_KEY_STORAGE);
+          if (ak) setApiKey(ak);
+        } catch (e) {}
+      }, []);
+
+      const saveApiKey = (k) => {
+        setApiKey(k);
+        try { if (k) localStorage.setItem(API_KEY_STORAGE, k); else localStorage.removeItem(API_KEY_STORAGE); } catch (e) {}
+      };
+
+      const updateDay = (day, patch) => {
+        setDayData(prev => {
+          const next = { ...prev, [day]: { ...(prev[day] || {}), ...patch } };
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch (e) {}
+          return next;
+        });
+      };
+
+      const handleStartDate = (v) => {
+        setStartDate(v);
+        try { localStorage.setItem(START_KEY, v); } catch (e) {}
+      };
+
+      const exportData = () => {
+        const out = { startDate, dayData, exported: new Date().toISOString() };
+        const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `90day-tracker-backup-${new Date().toISOString().slice(0,10)}.json`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      };
+
+      const importData = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (!confirm('This will replace all current progress. Continue?')) return;
+            if (parsed.startDate) { setStartDate(parsed.startDate); localStorage.setItem(START_KEY, parsed.startDate); }
+            if (parsed.dayData) { setDayData(parsed.dayData); localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed.dayData)); }
+            alert('Backup loaded successfully.');
+          } catch (err) { alert('Invalid backup file.'); }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      };
+
+      const resetAll = () => {
+        if (!confirm('Delete ALL progress and macros? This cannot be undone.')) return;
+        setDayData({});
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      };
+
+      // === STATS ===
+      const stats = useMemo(() => {
+        let doneTraining = 0, totalTraining = 0;
+        let hikesTotal = 0, hikeKcal = 0;
+        let daysWithMacros = 0, daysHittingProtein = 0, daysHittingAll = 0;
+        let totalProtein = 0, totalCarbs = 0, totalFat = 0, totalSugar = 0, totalCals = 0;
+        let totalBurned = 0, totalConsumed = 0, daysWithBalance = 0;
+        let totalWorkoutKcal = 0;
+
+        plan.forEach(p => {
+          const dd = dayData[p.day];
+          if (p.type !== 'REST') totalTraining++;
+          if (isWorkoutDoneForDay(p, dd) && p.type !== 'REST') doneTraining++;
+          if (dd?.hike) { hikesTotal++; if (dd.hikeKcal) hikeKcal += dd.hikeKcal; }
+          if (dd?.workoutKcal) totalWorkoutKcal += dd.workoutKcal;
+
+          if (hasAnyMacros(dd)) {
+            daysWithMacros++;
+            const key = getDayMacroKey(p, dd);
+            const tgt = MACRO_TARGETS[key];
+            const m = getDayMacros(dd);
+            totalProtein += m.protein;
+            totalCarbs += m.carbs;
+            totalFat += m.fat;
+            totalSugar += m.sugar;
+            totalCals += calcCals(m);
+            const pOk = m.protein >= tgt.protein * 0.95;
+            const fOk = m.fat <= tgt.fat * 1.10;
+            const cOk = m.carbs <= tgt.carbs * 1.10 && m.carbs >= tgt.carbs * 0.80;
+            if (pOk) daysHittingProtein++;
+            if (pOk && fOk && cOk) daysHittingAll++;
+          }
+
+          // Energy balance — count only days where BOTH burned and consumed have data
+          const burned = dd?.totalBurnedKcal;
+          const consumed = hasAnyMacros(dd) ? calcCals(getDayMacros(dd)) : null;
+          if (burned && consumed) {
+            totalBurned += burned;
+            totalConsumed += consumed;
+            daysWithBalance++;
+          }
+        });
+
+        const netBalance = totalBurned - totalConsumed;
+
+        return {
+          doneTraining, totalTraining,
+          hikesTotal, hikeKcal,
+          daysWithMacros,
+          daysHittingProtein, daysHittingAll,
+          avgProtein: daysWithMacros ? Math.round(totalProtein/daysWithMacros) : 0,
+          avgCarbs: daysWithMacros ? Math.round(totalCarbs/daysWithMacros) : 0,
+          avgFat: daysWithMacros ? Math.round(totalFat/daysWithMacros) : 0,
+          avgSugar: daysWithMacros ? Math.round(totalSugar/daysWithMacros) : 0,
+          avgCals: daysWithMacros ? Math.round(totalCals/daysWithMacros) : 0,
+          totalWorkoutKcal,
+          totalBurned, totalConsumed, netBalance, daysWithBalance,
+          avgDeficit: daysWithBalance ? Math.round(netBalance / daysWithBalance) : 0
+        };
+      }, [plan, dayData]);
+
+      const todayN = todayDayNum(startDate);
+      const todayPlan = todayN ? plan[todayN - 1] : null;
+
+      // group by week
+      const weeks = {};
+      plan.forEach(d => { if (!weeks[d.week]) weeks[d.week] = []; weeks[d.week].push(d); });
+
+      return (
+        <div className="grain" style={{ minHeight: '100vh', position: 'relative' }}>
+          {/* HEADER */}
+          <header style={{ borderBottom: '1px solid #1f1f1f', position: 'relative', zIndex: 2 }}>
+            <div style={{ maxWidth: 1280, margin: '0 auto', padding: '24px 20px 18px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 20 }}>
+                <div style={{ flex: 1, minWidth: 280 }}>
+                  <div className="font-mono" style={{ fontSize: 11, color: '#666', letterSpacing: '0.15em', marginBottom: 8 }}>
+                    S.X.TRAVELER / TRAINING + NUTRITION TRACKER / 90D
+                  </div>
+                  <h1 className="font-display" style={{ fontSize: 'clamp(40px, 6vw, 76px)', lineHeight: 0.95, margin: 0, textTransform: 'uppercase' }}>
+                    Train · <span style={{ color: HIKE }}>Hike</span><br />
+                    <span style={{ color: STRENGTH }}>Eat</span> ·
+                    <span style={{ color: CARDIO }}> Burn</span>
+                  </h1>
+                </div>
+                <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                  <Stat label="DONE" value={`${stats.doneTraining}/${stats.totalTraining}`} color="#f5f5f0" />
+                  <Stat label="HIKES" value={stats.hikesTotal} color={HIKE} />
+                  <Stat label="HIKE KCAL" value={stats.hikeKcal.toLocaleString()} color={HIKE} />
+                  <Stat label="MACRO DAYS" value={`${stats.daysHittingAll}/${stats.daysWithMacros}`} color={STRENGTH} />
+                </div>
+              </div>
+
+              {/* PROGRESS BAR */}
+              <div style={{ marginTop: 22 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: 10 }}>
+                  <span className="font-mono" style={{ color: '#666', letterSpacing: '0.15em' }}>EXECUTION</span>
+                  <span className="font-mono" style={{ color: '#c5ff00', letterSpacing: '0.1em' }}>
+                    {stats.totalTraining ? ((stats.doneTraining / stats.totalTraining) * 100).toFixed(1) : 0}%
+                  </span>
+                </div>
+                <div style={{ height: 3, background: '#1a1a1a', position: 'relative' }}>
+                  <div style={{ height: '100%', width: `${stats.totalTraining ? (stats.doneTraining / stats.totalTraining) * 100 : 0}%`, background: 'linear-gradient(90deg, #c5ff00, #00d4ff, #ff4a1a)', transition: 'width 0.5s ease' }} />
+                </div>
+              </div>
+
+              {/* AVG MACROS */}
+              {stats.daysWithMacros > 0 && (
+                <div style={{ marginTop: 16, padding: 12, background: '#0d0d0d', border: '1px solid #1a1a1a', display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span className="font-mono" style={{ fontSize: 9, color: '#666', letterSpacing: '0.2em' }}>AVG / DAY ({stats.daysWithMacros}d):</span>
+                  <MacroPill label="P" value={stats.avgProtein} unit="g" color="#c5ff00" />
+                  <MacroPill label="F" value={stats.avgFat} unit="g" color="#ffaa00" />
+                  <MacroPill label="C" value={stats.avgCarbs} unit="g" color="#ff4a1a" />
+                  <MacroPill label="S" value={stats.avgSugar} unit="g" color="#ff5599" />
+                  <MacroPill label="KCAL" value={stats.avgCals} unit="" color="#f5f5f0" />
+                </div>
+              )}
+
+              {/* ENERGY BALANCE SUMMARY */}
+              {stats.daysWithBalance > 0 && (() => {
+                const bm = balanceMeta(stats.avgDeficit);
+                return (
+                  <div style={{ marginTop: 8, padding: 12, background: '#0d0d0d', border: `1px solid ${bm.color}40`, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span className="font-mono" style={{ fontSize: 9, color: '#666', letterSpacing: '0.2em' }}>BALANCE ({stats.daysWithBalance}d):</span>
+                      <MacroPill label="BURN" value={stats.totalBurned.toLocaleString()} unit="" color="#ff4a1a" />
+                      <MacroPill label="EAT" value={stats.totalConsumed.toLocaleString()} unit="" color="#c5ff00" />
+                      <span className="font-mono" style={{ fontSize: 11 }}>
+                        <span style={{ color: '#666', fontWeight: 700 }}>NET&nbsp;</span>
+                        <span style={{ color: bm.color, fontWeight: 700 }}>
+                          {stats.netBalance >= 0 ? '−' : '+'}{Math.abs(stats.netBalance).toLocaleString()}
+                        </span>
+                      </span>
+                    </div>
+                    <span className="font-mono" style={{ fontSize: 10, color: bm.color, letterSpacing: '0.15em', fontWeight: 700 }}>
+                      AVG {stats.avgDeficit >= 0 ? '−' : '+'}{Math.abs(stats.avgDeficit)}/DAY · {bm.label}
+                    </span>
+                  </div>
+                );
+              })()}
+
+              {/* CONTROLS */}
+              <div style={{ marginTop: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div>
+                  <label className="font-mono" style={{ fontSize: 9, color: '#666', letterSpacing: '0.2em', display: 'block', marginBottom: 4 }}>START DATE</label>
+                  <input type="date" value={startDate} onChange={e => handleStartDate(e.target.value)} style={{ fontSize: 11 }} />
+                </div>
+                <div style={{ alignSelf: 'flex-end', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button onClick={() => setShowApiSetup(true)} className="font-mono" style={{ ...btnSecondary, color: apiKey ? '#c5ff00' : '#888', borderColor: apiKey ? '#2a3a00' : '#2a2a2a' }} title="AI meal analyzer setup">
+                    🤖 AI {apiKey ? 'ON' : 'OFF'}
+                  </button>
+                  <button onClick={exportData} className="font-mono" style={btnSecondary} title="Download backup JSON">
+                    <DownloadIcon size={11} /> EXPORT
+                  </button>
+                  <button onClick={() => fileInputRef.current?.click()} className="font-mono" style={btnSecondary} title="Restore from JSON">
+                    <UploadIcon size={11} /> IMPORT
+                  </button>
+                  <input ref={fileInputRef} type="file" accept=".json" onChange={importData} style={{ display: 'none' }} />
+                  {Object.keys(dayData).length > 0 && (
+                    <button onClick={resetAll} className="font-mono" style={{ ...btnSecondary, color: '#ff4a1a', borderColor: '#3a1a1a' }}>
+                      RESET ALL
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </header>
+
+          {/* TODAY CARD */}
+          {todayPlan && (
+            <section style={{ borderBottom: '1px solid #1f1f1f', background: '#0d0d0d', position: 'relative', zIndex: 2 }}>
+              <div style={{ maxWidth: 1280, margin: '0 auto', padding: '20px' }}>
+                <div className="font-mono" style={{ fontSize: 10, color: '#c5ff00', letterSpacing: '0.25em', marginBottom: 8 }}>★ TODAY · DAY {todayPlan.day}</div>
+                <TodaySummary plan={todayPlan} dd={dayData[todayPlan.day]} onOpen={() => setExpandedDay(todayPlan.day)} />
+              </div>
+            </section>
+          )}
+
+          {/* PLAN */}
+          <main style={{ maxWidth: 1280, margin: '0 auto', padding: '28px 20px 80px', position: 'relative', zIndex: 2 }}>
+            {Object.keys(weeks).map(wk => (
+              <WeekBlock key={wk} week={Number(wk)} days={weeks[wk]} dayData={dayData}
+                startDate={startDate} todayN={todayN} expandedDay={expandedDay} setExpandedDay={setExpandedDay} updateDay={updateDay} apiKey={apiKey} />
+            ))}
+          </main>
+
+          {showApiSetup && <ApiKeyModal apiKey={apiKey} saveApiKey={saveApiKey} onClose={() => setShowApiSetup(false)} />}
+
+          <footer style={{ borderTop: '1px solid #1f1f1f', padding: '20px', position: 'relative', zIndex: 2 }}>
+            <div style={{ maxWidth: 1280, margin: '0 auto', textAlign: 'center' }}>
+              <div className="font-mono" style={{ fontSize: 9, color: '#444', letterSpacing: '0.2em', marginBottom: 6 }}>
+                SOURCES: @TIFFXDAN · @DANTHEHIITMAN · TRACKING ON YOUR DEVICE ONLY
+              </div>
+              <div className="font-mono" style={{ fontSize: 9, color: '#444', letterSpacing: '0.15em' }}>
+                <span style={{ color: STRENGTH }}>STRENGTH</span> × <span style={{ color: CARDIO }}>HIIT</span> × <span style={{ color: HIKE }}>HIKE</span> / ADAPTIVE MACROS
+              </div>
+            </div>
+          </footer>
+        </div>
+      );
+    }
+
+    const btnSecondary = {
+      background: 'transparent', border: '1px solid #2a2a2a', color: '#888',
+      padding: '7px 10px', fontSize: 10, letterSpacing: '0.15em', fontWeight: 700,
+      display: 'inline-flex', alignItems: 'center', gap: 5
+    };
+
+    function Stat({ label, value, color }) {
+      return (
+        <div style={{ minWidth: 80 }}>
+          <div className="font-display" style={{ fontSize: 28, lineHeight: 1, color }}>{value}</div>
+          <div className="font-mono" style={{ fontSize: 9, color: '#666', letterSpacing: '0.2em', marginTop: 4 }}>{label}</div>
+        </div>
+      );
+    }
+
+    function MacroPill({ label, value, unit, color }) {
+      return (
+        <span className="font-mono" style={{ fontSize: 11, color: '#f5f5f0', display: 'inline-flex', alignItems: 'baseline', gap: 4 }}>
+          <span style={{ color, fontWeight: 700 }}>{label}</span>
+          <span>{value}{unit}</span>
+        </span>
+      );
+    }
+
+    function TodaySummary({ plan, dd, onOpen }) {
+      const macroKey = getDayMacroKey(plan, dd);
+      const target = MACRO_TARGETS[macroKey];
+      const video = plan.videoId ? VIDEOS[plan.videoId] : null;
+      const done = isWorkoutDoneForDay(plan, dd);
+      const meta = TYPE_META[plan.type];
+
+      return (
+        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ flex: '1 1 300px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+              {dd?.hike ? <MountainIcon size={16} style={{ color: HIKE }} /> : (meta.kind === 'hiit' ? <FlameIcon size={14} style={{ color: meta.color }} /> : meta.kind === 'strength' ? <DumbbellIcon size={14} style={{ color: meta.color }} /> : <MoonIcon size={14} style={{ color: meta.color }} />)}
+              <span className="font-display" style={{ fontSize: 22, color: dd?.hike ? HIKE : meta.color }}>
+                {dd?.hike ? `HIKE · ${dd.hikeType?.toUpperCase()}` : meta.label}
+              </span>
+              <span className="font-mono" style={{ fontSize: 10, color: target.color, letterSpacing: '0.15em', marginLeft: 6 }}>→ {target.label}</span>
+              {done && <span className="font-mono" style={{ fontSize: 10, color: '#c5ff00', letterSpacing: '0.15em' }}>✓ DONE</span>}
+            </div>
+            <div className="font-narrow" style={{ fontSize: 14, color: '#f5f5f0' }}>
+              {dd?.hike ? `Hike day · ${dd.hikeKcal ? dd.hikeKcal + ' kcal burned' : 'log calories below'}` : (video ? video.title : 'Recovery day')}
+            </div>
+            <div className="font-mono" style={{ fontSize: 10, color: '#666', marginTop: 6, letterSpacing: '0.1em' }}>
+              TARGET: P {target.protein} · F {target.fat} · C {target.carbs} · S ≤{target.sugar} · ~{calcCals(target).toLocaleString()} kcal
+            </div>
+          </div>
+          <button onClick={onOpen} className="font-mono" style={{ ...btnSecondary, padding: '12px 18px', fontSize: 11, borderColor: '#c5ff00', color: '#c5ff00' }}>
+            OPEN DAY →
+          </button>
+        </div>
+      );
+    }
+
+    function WeekBlock({ week, days, dayData, startDate, todayN, expandedDay, setExpandedDay, updateDay, apiKey }) {
+      const isLegWeek = week % 2 === 0;
+      const label = isLegWeek ? 'LEGS WEEK' : 'UPPER WEEK';
+      const weekDone = days.filter(d => d.type !== 'REST' && isWorkoutDoneForDay(d, dayData[d.day])).length;
+      const weekTotal = days.filter(d => d.type !== 'REST').length;
+      const weekHikes = days.filter(d => dayData[d.day]?.hike).length;
+      const allDone = weekDone === weekTotal;
+
+      return (
+        <section style={{ marginBottom: 24, border: '1px solid #1a1a1a', background: '#0f0f0f' }}>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid #1a1a1a', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
+              <span className="font-display" style={{ fontSize: 26, letterSpacing: '0.02em' }}>
+                WEEK <span style={{ color: allDone ? STRENGTH : '#555' }}>{String(week).padStart(2,'0')}</span>
+              </span>
+              <span className="font-mono" style={{ fontSize: 10, color: '#555', letterSpacing: '0.2em' }}>{label} · {weekDone}/{weekTotal} DONE</span>
+              {weekHikes > 0 && <span className="font-mono" style={{ fontSize: 10, color: HIKE, letterSpacing: '0.2em' }}>· {weekHikes} HIKE{weekHikes > 1 ? 'S' : ''}</span>}
+            </div>
+          </div>
+          <div>
+            {days.map((d, idx) => (
+              <DayRow key={d.day} d={d} dd={dayData[d.day]} startDate={startDate} isToday={d.day === todayN}
+                isExpanded={d.day === expandedDay} onToggle={() => setExpandedDay(expandedDay === d.day ? null : d.day)} updateDay={updateDay} delay={idx * 10} apiKey={apiKey} />
+            ))}
+          </div>
+        </section>
+      );
+    }
+
+    function DayRow({ d, dd, startDate, isToday, isExpanded, onToggle, updateDay, delay, apiKey }) {
+      const isRest = d.type === 'REST';
+      const isHike = dd?.hike;
+      const meta = TYPE_META[d.type];
+      const effectiveColor = isHike ? HIKE : meta.color;
+      const effectiveLabel = isHike ? `HIKE ${dd.hikeType?.toUpperCase()}` : meta.label;
+      const video = d.videoId ? VIDEOS[d.videoId] : null;
+      const dateObj = formatDate(startDate, d.day);
+      const dateStr = fmtDateShort(dateObj);
+      const macroKey = getDayMacroKey(d, dd);
+      const target = MACRO_TARGETS[macroKey];
+      const done = isWorkoutDoneForDay(d, dd);
+
+      const rowBg = isExpanded ? '#161616' : (isRest && !isHike ? '#0b0b0b' : '#0f0f0f');
+      const opacity = done && !isExpanded ? 0.55 : 1;
+
+      return (
+        <div className="row-enter" style={{ animationDelay: `${delay}ms`, opacity, borderBottom: '1px solid #1a1a1a', position: 'relative' }}>
+          {isToday && <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: '#c5ff00' }} />}
+
+          {/* DESKTOP */}
+          <div className={isExpanded ? 'day-card expanded grid-row-desktop' : 'day-card grid-row-desktop'} style={{ background: rowBg }} onClick={onToggle}>
+            <div className="font-mono" style={{ fontSize: 12, color: '#f5f5f0', fontWeight: 600 }}>
+              <span style={{ color: '#555' }}>D</span>{String(d.day).padStart(2,'0')}
+            </div>
+            <div className="font-mono" style={{ fontSize: 10, color: '#888' }}>
+              {d.dow}{dateStr ? ` · ${dateStr}` : ''}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              {isHike ? <MountainIcon size={11} style={{ color: HIKE }} /> : (isRest ? <MoonIcon size={11} style={{ color: meta.color }} /> : meta.kind === 'hiit' ? <FlameIcon size={11} style={{ color: meta.color }} /> : <DumbbellIcon size={11} style={{ color: meta.color }} />)}
+              <span className="font-mono" style={{ fontSize: 9, color: effectiveColor, letterSpacing: '0.1em', fontWeight: 700 }}>{effectiveLabel}</span>
+            </div>
+            <div className="font-narrow" style={{ fontSize: 13, color: isRest && !isHike ? '#555' : '#f5f5f0', lineHeight: 1.3 }}>
+              {isHike ? `${dd.hikeKcal ? dd.hikeKcal + ' kcal' : 'log hike calories'}${dd.notes ? ' · ' + dd.notes.slice(0,40) : ''}` : (video ? `${d.videoId} · ${video.title}` : 'Recovery day')}
+              {hasAnyMacros(dd) && (() => {
+                const m = getDayMacros(dd);
+                return (
+                  <span style={{ marginLeft: 8 }}>
+                    <span className="font-mono" style={{ fontSize: 9, color: '#666' }}>
+                      P{m.protein} C{m.carbs} F{m.fat}{dd?.meals?.length ? ` · ${dd.meals.length}🤖` : ''}
+                    </span>
+                  </span>
+                );
+              })()}
+            </div>
+            {(() => {
+              const consumed = hasAnyMacros(dd) ? calcCals(getDayMacros(dd)) : null;
+              const burned = dd?.totalBurnedKcal || null;
+              const net = (burned !== null && consumed !== null) ? burned - consumed : null;
+              if (net !== null) {
+                const bm = balanceMeta(net);
+                return (
+                  <div className="font-mono" style={{ fontSize: 10, color: bm.color, textAlign: 'center', letterSpacing: '0.05em', fontWeight: 700 }}>
+                    {net >= 0 ? '−' : '+'}{Math.abs(net).toLocaleString()}<br /><span style={{ fontSize: 8, color: '#555', fontWeight: 400 }}>net kcal</span>
+                  </div>
+                );
+              }
+              return (
+                <div className="font-mono" style={{ fontSize: 10, color: target.color, textAlign: 'center', letterSpacing: '0.05em' }}>
+                  {calcCals(target).toLocaleString()}<br /><span style={{ fontSize: 8, color: '#555' }}>kcal target</span>
+                </div>
+              );
+            })()}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
+              {done && <span className="font-mono" style={{ fontSize: 10, color: STRENGTH }}>✓</span>}
+              <ChevronIcon size={14} style={{ color: '#666', transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+            </div>
+          </div>
+
+          {/* MOBILE */}
+          <div className={isExpanded ? 'day-card expanded grid-row-mobile' : 'day-card grid-row-mobile'} style={{ background: rowBg }} onClick={onToggle}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="font-mono" style={{ fontSize: 13, color: '#f5f5f0', fontWeight: 700 }}>
+                  <span style={{ color: '#666' }}>D</span>{String(d.day).padStart(2,'0')}
+                </span>
+                <span className="font-mono" style={{ fontSize: 10, color: '#666' }}>{d.dow}{dateStr ? ` · ${dateStr}` : ''}</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                {isHike ? <MountainIcon size={10} style={{ color: HIKE }} /> : (isRest ? <MoonIcon size={10} style={{ color: meta.color }} /> : meta.kind === 'hiit' ? <FlameIcon size={10} style={{ color: meta.color }} /> : <DumbbellIcon size={10} style={{ color: meta.color }} />)}
+                <span className="font-mono" style={{ fontSize: 9, color: effectiveColor, letterSpacing: '0.1em', fontWeight: 700 }}>{effectiveLabel}</span>
+                {done && <span className="font-mono" style={{ fontSize: 10, color: STRENGTH, marginLeft: 4 }}>✓</span>}
+              </div>
+            </div>
+            <div className="font-narrow" style={{ fontSize: 13, color: isRest && !isHike ? '#555' : '#f5f5f0', lineHeight: 1.3 }}>
+              {isHike ? `${dd.hikeKcal ? dd.hikeKcal + ' kcal burned' : 'tap to log hike'}` : (video ? `${d.videoId} · ${video.title}` : 'Recovery day')}
+            </div>
+            {hasAnyMacros(dd) && (() => {
+              const m = getDayMacros(dd);
+              const consumed = calcCals(m);
+              const burned = dd?.totalBurnedKcal || null;
+              const net = burned !== null ? burned - consumed : null;
+              const bm = net !== null ? balanceMeta(net) : null;
+              return (
+                <div className="font-mono" style={{ fontSize: 9, color: '#666', marginTop: 4 }}>
+                  P{m.protein} F{m.fat} C{m.carbs} · ate {consumed} kcal
+                  {dd?.meals?.length > 0 && <span style={{ color: '#888' }}> · {dd.meals.length}🤖</span>}
+                  {net !== null && (
+                    <span style={{ color: bm.color, fontWeight: 700, marginLeft: 6 }}>
+                      · NET {net >= 0 ? '−' : '+'}{Math.abs(net).toLocaleString()}
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* EXPANDED PANEL */}
+          {isExpanded && (
+            <div className="expand-open" style={{ background: '#0a0a0a', borderTop: '1px solid #1a1a1a' }}>
+              <DayDetail d={d} dd={dd} updateDay={updateDay} apiKey={apiKey} />
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function DayDetail({ d, dd, updateDay, apiKey }) {
+      const isRest = d.type === 'REST';
+      const isHike = dd?.hike;
+      const meta = TYPE_META[d.type];
+      const video = d.videoId ? VIDEOS[d.videoId] : null;
+      const macroKey = getDayMacroKey(d, dd);
+      const target = MACRO_TARGETS[macroKey];
+      const manualMacros = dd?.macros || {};
+      const meals = dd?.meals || [];
+      const totalMacros = getDayMacros(dd);
+
+      const setMacro = (k, v) => updateDay(d.day, { macros: { ...manualMacros, [k]: v === '' ? null : Number(v) } });
+      const toggleWorkout = () => updateDay(d.day, { workoutDone: !dd?.workoutDone });
+      const setHike = (type) => {
+        if (dd?.hike && dd?.hikeType === type) {
+          updateDay(d.day, { hike: false, hikeType: null });
+        } else {
+          updateDay(d.day, { hike: true, hikeType: type });
+        }
+      };
+      const setHikeKcal = (v) => updateDay(d.day, { hikeKcal: v === '' ? null : Number(v) });
+      const setWorkoutKcal = (v) => updateDay(d.day, { workoutKcal: v === '' ? null : Number(v) });
+      const setTotalBurned = (v) => updateDay(d.day, { totalBurnedKcal: v === '' ? null : Number(v) });
+      const setNotes = (v) => updateDay(d.day, { notes: v });
+      const addMeal = (meal) => {
+        const newMeals = [...meals, { ...meal, id: Date.now() + Math.random(), addedAt: Date.now() }];
+        updateDay(d.day, { meals: newMeals });
+      };
+      const removeMeal = (id) => {
+        updateDay(d.day, { meals: meals.filter(m => m.id !== id) });
+      };
+
+      const workoutKcalEstimate = estimateWorkoutKcal(d);
+      const autoBurned = totalBurnedAutoEstimate(d, dd);
+      const consumed = hasAnyMacros(dd) ? calcCals(totalMacros) : null;
+      const burned = dd?.totalBurnedKcal || null;
+      const net = (burned !== null && consumed !== null) ? burned - consumed : null;
+      const bm = balanceMeta(net);
+
+      return (
+        <div style={{ padding: '18px 16px 22px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* WORKOUT SECTION */}
+          <div>
+            <div className="font-mono" style={{ fontSize: 10, color: '#666', letterSpacing: '0.25em', marginBottom: 8 }}>WORKOUT</div>
+            {video && !isHike && (
+              <div style={{ background: '#111', border: '1px solid #1a1a1a', padding: 12, marginBottom: 8 }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+                  <div style={{ flex: '1 1 250px' }}>
+                    <div className="font-mono" style={{ fontSize: 10, color: meta.color, fontWeight: 700, letterSpacing: '0.1em', marginBottom: 4 }}>
+                      {d.videoId} · {meta.label} · {video.dur} MIN
+                    </div>
+                    <div className="font-narrow" style={{ fontSize: 13, color: '#f5f5f0', lineHeight: 1.3 }}>{video.title}</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <a href={video.url} target="_blank" rel="noopener noreferrer" className="font-mono"
+                      style={{ background: 'transparent', border: `1px solid ${meta.color}`, color: meta.color, padding: '8px 12px', fontSize: 10, letterSpacing: '0.15em', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <PlayIcon size={10} /> WATCH
+                    </a>
+                    <button onClick={toggleWorkout} className="font-mono"
+                      style={{ background: dd?.workoutDone ? meta.color : 'transparent', border: `1px solid ${dd?.workoutDone ? meta.color : '#2a2a2a'}`, color: dd?.workoutDone ? '#0a0a0a' : '#888', padding: '8px 14px', fontSize: 10, letterSpacing: '0.15em', fontWeight: 700 }}>
+                      {dd?.workoutDone ? '✓ DONE' : '○ MARK DONE'}
+                    </button>
+                  </div>
+                </div>
+                <div style={{ borderTop: '1px solid #1a1a1a', paddingTop: 10, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <label className="font-mono" style={{ fontSize: 10, color: '#888', letterSpacing: '0.15em' }}>KCAL BURNED IN WORKOUT:</label>
+                  <input type="number" placeholder={`~${workoutKcalEstimate}`} value={dd?.workoutKcal ?? ''} onChange={e => setWorkoutKcal(e.target.value)}
+                    style={{ width: 90, color: meta.color, borderColor: dd?.workoutKcal ? meta.color : '#2a2a2a', fontWeight: 700 }} />
+                  <span className="font-mono" style={{ fontSize: 9, color: '#555', letterSpacing: '0.1em' }}>FROM WATCH OR ESTIMATE</span>
+                </div>
+              </div>
+            )}
+            {isRest && !isHike && (
+              <div style={{ background: '#111', border: '1px solid #1a1a1a', padding: 12, color: '#888' }}>
+                <span className="font-narrow" style={{ fontSize: 13, fontStyle: 'italic' }}>Recovery day — rest, sleep, stretch, walk. No need to mark done.</span>
+              </div>
+            )}
+
+            {/* HIKE TOGGLES */}
+            <div style={{ marginTop: 8 }}>
+              <div className="font-mono" style={{ fontSize: 9, color: '#666', letterSpacing: '0.2em', marginBottom: 6 }}>
+                {isHike ? 'HIKE LOGGED — TAP AGAIN TO REMOVE' : 'OR REPLACE WITH A HIKE:'}
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {[
+                  { k: 'short', l: 'SHORT 2–3H' },
+                  { k: 'long', l: 'LONG 4–6H' },
+                  { k: 'mega', l: 'MEGA 6H+' }
+                ].map(opt => {
+                  const active = dd?.hike && dd?.hikeType === opt.k;
+                  return (
+                    <button key={opt.k} onClick={() => setHike(opt.k)} className="font-mono"
+                      style={{ background: active ? HIKE : 'transparent', border: `1px solid ${active ? HIKE : '#2a2a2a'}`, color: active ? '#0a0a0a' : '#888', padding: '8px 12px', fontSize: 10, letterSpacing: '0.15em', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <MountainIcon size={11} /> {opt.l}
+                    </button>
+                  );
+                })}
+              </div>
+              {isHike && (
+                <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <label className="font-mono" style={{ fontSize: 10, color: '#888', letterSpacing: '0.15em' }}>KCAL BURNED ON HIKE:</label>
+                  <input type="number" placeholder="e.g. 1400" value={dd?.hikeKcal ?? ''} onChange={e => setHikeKcal(e.target.value)}
+                    style={{ width: 110, color: HIKE, borderColor: HIKE, fontWeight: 700 }} />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* ENERGY BALANCE SECTION */}
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+              <div className="font-mono" style={{ fontSize: 10, color: '#666', letterSpacing: '0.25em' }}>ENERGY · TOTAL BURNED</div>
+              <span className="font-mono" style={{ fontSize: 9, color: '#555', letterSpacing: '0.1em' }}>BMR ~{BMR} + ACTIVITY</span>
+            </div>
+            <div style={{ background: '#111', border: '1px solid #1a1a1a', padding: 12 }}>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <label className="font-mono" style={{ fontSize: 10, color: '#888', letterSpacing: '0.15em' }}>TOTAL DAY KCAL BURNED:</label>
+                <input type="number" placeholder={`~${autoBurned}`} value={dd?.totalBurnedKcal ?? ''} onChange={e => setTotalBurned(e.target.value)}
+                  style={{ width: 110, color: '#ff4a1a', borderColor: dd?.totalBurnedKcal ? '#ff4a1a' : '#2a2a2a', fontWeight: 700 }} />
+                <button onClick={() => setTotalBurned(autoBurned)} className="font-mono"
+                  style={{ background: 'transparent', border: '1px solid #2a2a2a', color: '#888', padding: '7px 10px', fontSize: 9, letterSpacing: '0.15em', fontWeight: 700 }}>
+                  USE AUTO ({autoBurned})
+                </button>
+              </div>
+              <div className="font-mono" style={{ fontSize: 9, color: '#555', marginTop: 6, letterSpacing: '0.1em' }}>
+                FROM WATCH (TOTAL DAILY) OR USE AUTO-ESTIMATE: BMR + WORKOUT + HIKE
+              </div>
+            </div>
+          </div>
+
+          {/* NUTRITION SECTION */}
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+              <div className="font-mono" style={{ fontSize: 10, color: '#666', letterSpacing: '0.25em' }}>NUTRITION · MACROS</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="font-mono" style={{ fontSize: 9, color: '#666', letterSpacing: '0.15em' }}>TARGET:</span>
+                <span className="font-mono" style={{ fontSize: 10, color: target.color, fontWeight: 700, letterSpacing: '0.1em' }}>{target.label}</span>
+              </div>
+            </div>
+
+            {/* AI MEAL LOGGER */}
+            <AIMealLogger apiKey={apiKey} onAdd={addMeal} />
+
+            {/* MEALS LIST */}
+            {meals.length > 0 && (
+              <div style={{ marginTop: 10, padding: 10, background: '#0d0d0d', border: '1px solid #1a1a1a' }}>
+                <div className="font-mono" style={{ fontSize: 9, color: '#888', letterSpacing: '0.2em', marginBottom: 8 }}>🤖 AI MEALS LOGGED ({meals.length})</div>
+                {meals.map((m, idx) => (
+                  <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', borderBottom: idx < meals.length - 1 ? '1px solid #1a1a1a' : 'none', gap: 8 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="font-narrow" style={{ fontSize: 12, color: '#f5f5f0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.name}</div>
+                      <div className="font-mono" style={{ fontSize: 9, color: '#666', marginTop: 2 }}>
+                        P{m.protein} F{m.fat} C{m.carbs} S{m.sugar} · {m.calories} kcal {m.confidence === 'low' ? '⚠️ low conf' : m.confidence === 'medium' ? '· medium conf' : ''}
+                      </div>
+                    </div>
+                    <button onClick={() => removeMeal(m.id)} className="font-mono"
+                      style={{ background: 'transparent', border: '1px solid #2a2a2a', color: '#666', padding: '4px 8px', fontSize: 10, letterSpacing: '0.1em' }}>
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* MANUAL ENTRY */}
+            <div style={{ marginTop: 12 }}>
+              <div className="font-mono" style={{ fontSize: 9, color: '#666', letterSpacing: '0.2em', marginBottom: 8 }}>✍️ MANUAL ADJUSTMENT (added to AI meals)</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+                <MacroInput label="PROTEIN" unit="g" color="#c5ff00" target={target.protein} value={manualMacros.protein} onChange={v => setMacro('protein', v)} type="min" displayMode="manual" />
+                <MacroInput label="FAT"     unit="g" color="#ffaa00" target={target.fat}     value={manualMacros.fat}     onChange={v => setMacro('fat', v)}     type="max" displayMode="manual" />
+                <MacroInput label="CARBS"   unit="g" color="#ff4a1a" target={target.carbs}   value={manualMacros.carbs}   onChange={v => setMacro('carbs', v)}   type="band" displayMode="manual" />
+                <MacroInput label="SUGAR"   unit="g" color="#ff5599" target={target.sugar}   value={manualMacros.sugar}   onChange={v => setMacro('sugar', v)}   type="max" displayMode="manual" />
+              </div>
+            </div>
+
+            {/* DAY TOTAL PROGRESS */}
+            {hasAnyMacros(dd) && (
+              <div style={{ marginTop: 14, padding: 12, background: '#0d0d0d', border: '1px solid #1a1a1a' }}>
+                <div className="font-mono" style={{ fontSize: 10, color: '#c5ff00', letterSpacing: '0.2em', marginBottom: 10, fontWeight: 700 }}>📊 DAY TOTAL vs TARGET</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+                  <MacroProgress label="PROTEIN" unit="g" color="#c5ff00" target={target.protein} value={totalMacros.protein} type="min" />
+                  <MacroProgress label="FAT"     unit="g" color="#ffaa00" target={target.fat}     value={totalMacros.fat}     type="max" />
+                  <MacroProgress label="CARBS"   unit="g" color="#ff4a1a" target={target.carbs}   value={totalMacros.carbs}   type="band" />
+                  <MacroProgress label="SUGAR"   unit="g" color="#ff5599" target={target.sugar}   value={totalMacros.sugar}   type="max" />
+                </div>
+                <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #1a1a1a', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span className="font-mono" style={{ fontSize: 11, color: '#888' }}>
+                    EATEN: <span style={{ color: '#f5f5f0', fontWeight: 700 }}>{consumed?.toLocaleString() || 0} kcal</span> / TARGET: <span style={{ color: target.color }}>{calcCals(target).toLocaleString()} kcal</span>
+                  </span>
+                  <span className="font-mono" style={{ fontSize: 10, color: '#666' }}>
+                    {consumed < calcCals(target) ? `−${(calcCals(target) - consumed).toLocaleString()} kcal` : `+${(consumed - calcCals(target)).toLocaleString()} kcal`}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* DAILY BALANCE BIG CARD */}
+          {net !== null && (
+            <div style={{ background: '#0d0d0d', border: `2px solid ${bm.color}`, padding: 16 }}>
+              <div className="font-mono" style={{ fontSize: 10, color: '#666', letterSpacing: '0.25em', marginBottom: 10 }}>DAILY ENERGY BALANCE</div>
+              <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'baseline' }}>
+                <div>
+                  <div className="font-mono" style={{ fontSize: 9, color: '#888', letterSpacing: '0.2em' }}>BURNED</div>
+                  <div className="font-display" style={{ fontSize: 28, color: '#ff4a1a' }}>{burned.toLocaleString()}</div>
+                </div>
+                <div className="font-display" style={{ fontSize: 24, color: '#333' }}>−</div>
+                <div>
+                  <div className="font-mono" style={{ fontSize: 9, color: '#888', letterSpacing: '0.2em' }}>EATEN</div>
+                  <div className="font-display" style={{ fontSize: 28, color: '#c5ff00' }}>{consumed.toLocaleString()}</div>
+                </div>
+                <div className="font-display" style={{ fontSize: 24, color: '#333' }}>=</div>
+                <div>
+                  <div className="font-mono" style={{ fontSize: 9, color: '#888', letterSpacing: '0.2em' }}>NET</div>
+                  <div className="font-display" style={{ fontSize: 36, color: bm.color }}>
+                    {net >= 0 ? '−' : '+'}{Math.abs(net).toLocaleString()}
+                  </div>
+                </div>
+                <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
+                  <div className="font-mono" style={{ fontSize: 11, color: bm.color, letterSpacing: '0.15em', fontWeight: 700 }}>{bm.label}</div>
+                  <div className="font-mono" style={{ fontSize: 9, color: '#555', letterSpacing: '0.1em', marginTop: 4 }}>FAT LOSS SWEET SPOT: −300 to −600</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* NOTES */}
+          <div>
+            <div className="font-mono" style={{ fontSize: 10, color: '#666', letterSpacing: '0.25em', marginBottom: 6 }}>NOTES</div>
+            <input type="text" placeholder="how it felt, trail name, energy, sleep..." value={dd?.notes || ''} onChange={e => setNotes(e.target.value)} style={{ width: '100%', fontSize: 12 }} />
+          </div>
+        </div>
+      );
+    }
+
+    function MacroInput({ label, unit, color, target, value, onChange, type, displayMode }) {
+      // type: 'min' (hit target or above), 'max' (stay below), 'band' (within ±10%)
+      // displayMode: 'manual' (compact, no progress bar) or default (full)
+      const v = value || 0;
+      const isManual = displayMode === 'manual';
+      const pct = target ? (v / target) * 100 : 0;
+
+      let status = 'pending';
+      if (v > 0) {
+        if (type === 'min') status = v >= target * 0.95 ? 'good' : v >= target * 0.80 ? 'close' : 'low';
+        else if (type === 'max') status = v <= target ? 'good' : v <= target * 1.15 ? 'close' : 'high';
+        else status = (v >= target * 0.85 && v <= target * 1.15) ? 'good' : (v >= target * 0.70 && v <= target * 1.30) ? 'close' : 'off';
+      }
+
+      const statusColor = {
+        good: '#c5ff00', close: '#ffaa00', low: '#ff5555', high: '#ff5555', off: '#ff5555', pending: '#444'
+      }[status];
+
+      const fillWidth = Math.min(pct, 130);
+
+      if (isManual) {
+        return (
+          <div style={{ background: '#0d0d0d', border: '1px solid #1a1a1a', padding: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+              <span className="font-mono" style={{ fontSize: 9, color, letterSpacing: '0.15em', fontWeight: 700 }}>{label}</span>
+              <span className="font-mono" style={{ fontSize: 8, color: '#555' }}>add</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input type="number" placeholder="0" value={value ?? ''} onChange={e => onChange(e.target.value)}
+                className="macro-input" style={{ width: '100%', fontSize: 13, color: '#f5f5f0', fontWeight: 700, padding: '5px 6px' }} />
+              <span className="font-mono" style={{ fontSize: 10, color: '#666' }}>{unit}</span>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div style={{ background: '#0d0d0d', border: `1px solid ${v > 0 ? statusColor + '50' : '#1a1a1a'}`, padding: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
+            <span className="font-mono" style={{ fontSize: 9, color, letterSpacing: '0.2em', fontWeight: 700 }}>{label}</span>
+            <span className="font-mono" style={{ fontSize: 9, color: '#555' }}>
+              {type === 'min' ? `≥${target}${unit}` : type === 'max' ? `≤${target}${unit}` : `${target}${unit}`}
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input type="number" placeholder="0" value={value ?? ''} onChange={e => onChange(e.target.value)}
+              className="macro-input" style={{ width: 70, fontSize: 14, color: '#f5f5f0', fontWeight: 700, padding: '6px 8px' }} />
+            <span className="font-mono" style={{ fontSize: 11, color: '#666' }}>{unit}</span>
+          </div>
+          <div style={{ marginTop: 8, height: 3, background: '#1a1a1a', position: 'relative', overflow: 'hidden' }}>
+            <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${fillWidth}%`, background: statusColor, transition: 'width 0.3s ease' }} />
+            {type === 'band' && (
+              <>
+                <div style={{ position: 'absolute', left: '85%', top: 0, bottom: 0, width: 1, background: '#444' }} />
+                <div style={{ position: 'absolute', left: '115%', top: 0, bottom: 0, width: 1, background: '#444' }} />
+              </>
+            )}
+            {(type === 'max' || type === 'min') && (
+              <div style={{ position: 'absolute', left: '100%', top: 0, bottom: 0, width: 1, background: '#666' }} />
+            )}
+          </div>
+          {v > 0 && (
+            <div className="font-mono" style={{ fontSize: 9, color: statusColor, marginTop: 4, letterSpacing: '0.1em' }}>
+              {pct.toFixed(0)}% · {status === 'good' ? 'ON TARGET' : status === 'close' ? 'CLOSE' : status === 'low' ? 'LOW' : status === 'high' ? 'OVER' : 'OFF'}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function AIMealLogger({ apiKey, onAdd }) {
+      const [text, setText] = useState('');
+      const [loading, setLoading] = useState(false);
+      const [result, setResult] = useState(null);
+      const [error, setError] = useState(null);
+      const [image, setImage] = useState(null);   // { base64, mediaType, previewUrl }
+      const [listening, setListening] = useState(false);
+      const recognitionRef = useRef(null);
+      const fileInputRef = useRef(null);
+
+      // Voice recognition setup
+      const startListening = () => {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) { setError('Voice input not supported in this browser. Try Safari or Chrome.'); return; }
+        if (listening) {
+          recognitionRef.current?.stop();
+          return;
+        }
+        setError(null);
+        const recognition = new SR();
+        recognition.lang = navigator.language || 'en-US';
+        recognition.interimResults = true;
+        recognition.continuous = true;
+        let finalText = '';
+        recognition.onresult = (event) => {
+          let interim = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) finalText += transcript + ' ';
+            else interim += transcript;
+          }
+          setText(prev => {
+            // Replace only the in-progress part. Keep original prefix.
+            // Simplest: just append final, and show interim live.
+            const base = recognition._baseText || '';
+            return (base + finalText + interim).trim();
+          });
+        };
+        recognition.onerror = (e) => {
+          setError('Voice error: ' + e.error);
+          setListening(false);
+        };
+        recognition.onend = () => { setListening(false); };
+        recognition._baseText = text ? text + ' ' : '';
+        recognitionRef.current = recognition;
+        recognition.start();
+        setListening(true);
+      };
+
+      // Photo handling
+      const handlePhotoSelect = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) { setError('Please select an image file.'); return; }
+        setError(null);
+        try {
+          const compressed = await compressImage(file);
+          setImage(compressed);
+        } catch (err) {
+          setError('Could not load image: ' + err.message);
+        }
+        e.target.value = '';
+      };
+
+      const removeImage = () => setImage(null);
+
+      // Analysis (text and/or photo)
+      const analyze = async () => {
+        if (!text.trim() && !image) { setError('Add text, photo, or both first.'); return; }
+        if (!apiKey) { setError('Enable AI in the top-right "🤖 AI" button first.'); return; }
+        setLoading(true); setError(null); setResult(null);
+        try {
+          const r = await analyzeMealWithAI(text, apiKey, image?.base64, image?.mediaType);
+          setResult(r);
+        } catch (e) {
+          setError(e.message || 'Unknown error');
+        } finally { setLoading(false); }
+      };
+
+      const accept = () => {
+        onAdd(result);
+        setText(''); setResult(null); setError(null); setImage(null);
+      };
+
+      const reject = () => { setResult(null); setError(null); };
+
+      const voiceSupported = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+      return (
+        <div style={{ background: '#111', border: '1px solid #1a1a1a', padding: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+            <span style={{ fontSize: 14 }}>🤖</span>
+            <span className="font-mono" style={{ fontSize: 10, color: '#888', letterSpacing: '0.2em', fontWeight: 700 }}>AI MEAL ANALYZER</span>
+            {!apiKey && <span className="font-mono" style={{ fontSize: 9, color: '#ff5599', letterSpacing: '0.1em' }}>· KEY NOT SET</span>}
+          </div>
+
+          {/* Photo preview */}
+          {image && (
+            <div style={{ marginBottom: 10, position: 'relative', display: 'inline-block', maxWidth: '100%' }}>
+              <img src={image.previewUrl} alt="meal" style={{ maxWidth: '100%', maxHeight: 200, display: 'block', border: '1px solid #2a2a2a' }} />
+              <button onClick={removeImage} className="font-mono"
+                style={{ position: 'absolute', top: 4, right: 4, background: 'rgba(0,0,0,0.8)', border: '1px solid #2a2a2a', color: '#f5f5f0', padding: '4px 8px', fontSize: 10, letterSpacing: '0.1em', cursor: 'pointer' }}>
+                ✕ REMOVE
+              </button>
+              <div className="font-mono" style={{ fontSize: 9, color: '#888', letterSpacing: '0.15em', marginTop: 4, letterSpacing: '0.1em' }}>📷 PHOTO READY · ADD TEXT TO CLARIFY OR ANALYZE AS-IS</div>
+            </div>
+          )}
+
+          <div style={{ position: 'relative' }}>
+            <textarea
+              value={text}
+              onChange={e => setText(e.target.value)}
+              placeholder={image ? 'Optional: add context like "150g chicken" or leave empty' : 'e.g. 150g chicken breast, 100g basmati rice, 1 tsp olive oil'}
+              rows={3}
+              disabled={loading}
+              style={{ width: '100%', background: '#0d0d0d', border: '1px solid #2a2a2a', color: '#f5f5f0', padding: 10, fontSize: 12, fontFamily: 'JetBrains Mono, monospace', resize: 'vertical', minHeight: 60 }}
+            />
+            {listening && (
+              <div style={{ position: 'absolute', top: 8, right: 8, padding: '4px 8px', background: '#ff4a1a', color: '#fff', fontSize: 10, fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.1em', animation: 'pulse 1.5s ease-in-out infinite' }}>
+                🎤 RECORDING
+              </div>
+            )}
+          </div>
+
+          {/* Input method buttons row */}
+          <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {voiceSupported && (
+              <button onClick={startListening} disabled={loading} className="font-mono"
+                style={{ background: listening ? '#ff4a1a' : 'transparent', border: `1px solid ${listening ? '#ff4a1a' : '#2a2a2a'}`, color: listening ? '#fff' : '#888', padding: '8px 12px', fontSize: 10, letterSpacing: '0.15em', fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                🎤 {listening ? 'STOP' : 'VOICE'}
+              </button>
+            )}
+            <button onClick={() => fileInputRef.current?.click()} disabled={loading} className="font-mono"
+              style={{ background: 'transparent', border: '1px solid #2a2a2a', color: '#888', padding: '8px 12px', fontSize: 10, letterSpacing: '0.15em', fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              📷 {image ? 'CHANGE PHOTO' : 'PHOTO'}
+            </button>
+            <input ref={fileInputRef} type="file" accept="image/*" capture="environment" onChange={handlePhotoSelect} style={{ display: 'none' }} />
+
+            <button onClick={analyze} disabled={loading || (!text.trim() && !image)} className="font-mono"
+              style={{ marginLeft: 'auto', background: loading || (!text.trim() && !image) ? '#222' : '#c5ff00', color: loading || (!text.trim() && !image) ? '#666' : '#0a0a0a', border: 'none', padding: '9px 16px', fontSize: 11, letterSpacing: '0.15em', fontWeight: 700, cursor: loading || (!text.trim() && !image) ? 'not-allowed' : 'pointer' }}>
+              {loading ? 'ANALYZING…' : '✨ ANALYZE'}
+            </button>
+          </div>
+
+          <div className="font-mono" style={{ fontSize: 9, color: '#555', marginTop: 6, letterSpacing: '0.1em', lineHeight: 1.4 }}>
+            {voiceSupported ? '🎤 VOICE · 📷 PHOTO · ✍️ TEXT — ANY COMBINATION' : '📷 PHOTO · ✍️ TEXT — VOICE NOT AVAILABLE IN THIS BROWSER'}<br />
+            BEST RESULTS: WEIGH FOOD AND DESCRIBE WITH GRAMS
+          </div>
+
+          {error && (
+            <div style={{ marginTop: 10, padding: 10, background: '#2a0d0d', border: '1px solid #4a1a1a', color: '#ff8888', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' }}>
+              ✗ {error}
+            </div>
+          )}
+
+          {result && (
+            <div style={{ marginTop: 10, padding: 12, background: '#0a1a00', border: '1px solid #2a4a00' }}>
+              <div className="font-mono" style={{ fontSize: 10, color: '#c5ff00', letterSpacing: '0.2em', marginBottom: 6, fontWeight: 700 }}>
+                ✨ AI ESTIMATE {result.confidence && <span style={{ color: result.confidence === 'high' ? '#c5ff00' : result.confidence === 'medium' ? '#ffaa00' : '#ff5599', marginLeft: 6 }}>· {result.confidence.toUpperCase()} CONFIDENCE</span>}
+              </div>
+              <div className="font-narrow" style={{ fontSize: 14, color: '#f5f5f0', marginBottom: 6 }}>{result.name}</div>
+              <div className="font-mono" style={{ fontSize: 11, color: '#888', marginBottom: 10, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <span><span style={{ color: '#c5ff00' }}>P</span> {result.protein}g</span>
+                <span><span style={{ color: '#ffaa00' }}>F</span> {result.fat}g</span>
+                <span><span style={{ color: '#ff4a1a' }}>C</span> {result.carbs}g</span>
+                <span><span style={{ color: '#ff5599' }}>S</span> {result.sugar}g</span>
+                <span style={{ color: '#f5f5f0', fontWeight: 700 }}>{result.calories} kcal</span>
+              </div>
+              {result.breakdown && <div className="font-mono" style={{ fontSize: 10, color: '#888', marginBottom: 10, lineHeight: 1.5 }}>{result.breakdown}</div>}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button onClick={accept} className="font-mono" style={{ flex: 1, background: '#c5ff00', color: '#0a0a0a', border: 'none', padding: '10px 14px', fontSize: 11, letterSpacing: '0.15em', fontWeight: 700 }}>
+                  ✓ ADD TO DAY
+                </button>
+                <button onClick={reject} className="font-mono" style={{ background: 'transparent', border: '1px solid #2a2a2a', color: '#888', padding: '10px 14px', fontSize: 11, letterSpacing: '0.15em', fontWeight: 700 }}>
+                  ✕ DISCARD
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function MacroProgress({ label, unit, color, target, value, type }) {
+      const v = value || 0;
+      const pct = target ? (v / target) * 100 : 0;
+      let status = 'pending';
+      if (v > 0) {
+        if (type === 'min') status = v >= target * 0.95 ? 'good' : v >= target * 0.80 ? 'close' : 'low';
+        else if (type === 'max') status = v <= target ? 'good' : v <= target * 1.15 ? 'close' : 'high';
+        else status = (v >= target * 0.85 && v <= target * 1.15) ? 'good' : (v >= target * 0.70 && v <= target * 1.30) ? 'close' : 'off';
+      }
+      const statusColor = { good: '#c5ff00', close: '#ffaa00', low: '#ff5555', high: '#ff5555', off: '#ff5555', pending: '#444' }[status];
+      const fillWidth = Math.min(pct, 130);
+
+      return (
+        <div style={{ background: '#0a0a0a', border: `1px solid ${v > 0 ? statusColor + '40' : '#1a1a1a'}`, padding: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+            <span className="font-mono" style={{ fontSize: 9, color, letterSpacing: '0.15em', fontWeight: 700 }}>{label}</span>
+            <span className="font-mono" style={{ fontSize: 9, color: '#555' }}>
+              {type === 'min' ? `≥${target}` : type === 'max' ? `≤${target}` : `${target}`}
+            </span>
+          </div>
+          <div className="font-display" style={{ fontSize: 22, color: statusColor, lineHeight: 1 }}>{v}<span style={{ fontSize: 11, color: '#666' }}>{unit}</span></div>
+          <div style={{ marginTop: 6, height: 3, background: '#1a1a1a', position: 'relative' }}>
+            <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${fillWidth}%`, background: statusColor, transition: 'width 0.3s ease' }} />
+            <div style={{ position: 'absolute', left: '100%', top: 0, bottom: 0, width: 1, background: '#666' }} />
+          </div>
+          <div className="font-mono" style={{ fontSize: 9, color: statusColor, marginTop: 3, letterSpacing: '0.1em' }}>
+            {pct.toFixed(0)}% · {status === 'good' ? 'ON TARGET' : status === 'close' ? 'CLOSE' : status === 'low' ? 'LOW' : status === 'high' ? 'OVER' : status === 'off' ? 'OFF' : '—'}
+          </div>
+        </div>
+      );
+    }
+
+    function ApiKeyModal({ apiKey, saveApiKey, onClose }) {
+      const [val, setVal] = useState(apiKey || '');
+      const [show, setShow] = useState(false);
+      return (
+        <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 20 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#0a0a0a', border: '1px solid #2a2a2a', padding: 24, maxWidth: 560, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <div className="font-display" style={{ fontSize: 24, color: '#c5ff00' }}>🤖 AI MEAL ANALYZER · SETUP</div>
+              <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: '#888', fontSize: 20, cursor: 'pointer', padding: 0 }}>✕</button>
+            </div>
+
+            <div className="font-narrow" style={{ fontSize: 13, color: '#aaa', marginBottom: 14, lineHeight: 1.5 }}>
+              Use Claude AI to instantly analyze any meal you describe. Just type "150g chicken breast, 100g rice" and get accurate macros.
+            </div>
+
+            <div style={{ background: '#0d0d0d', border: '1px solid #1f1f1f', padding: 12, marginBottom: 16 }}>
+              <div className="font-mono" style={{ fontSize: 10, color: '#c5ff00', letterSpacing: '0.2em', marginBottom: 8 }}>HOW TO GET YOUR API KEY (FREE TO START)</div>
+              <ol className="font-narrow" style={{ fontSize: 12, color: '#ccc', paddingLeft: 20, lineHeight: 1.7 }}>
+                <li>Go to <a href="https://console.anthropic.com" target="_blank" style={{ color: '#c5ff00' }}>console.anthropic.com</a> → Sign up (Google works)</li>
+                <li>Top right menu → <strong>API Keys</strong> → <strong>Create Key</strong></li>
+                <li>Add $5 credit (covers ~1000 meal analyses)</li>
+                <li>Copy the key (starts with <code style={{ color: '#c5ff00' }}>sk-ant-</code>) and paste below</li>
+              </ol>
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <label className="font-mono" style={{ fontSize: 10, color: '#888', letterSpacing: '0.2em', display: 'block', marginBottom: 6 }}>YOUR CLAUDE API KEY</label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input type={show ? 'text' : 'password'} value={val} onChange={e => setVal(e.target.value)} placeholder="sk-ant-api03-..."
+                  style={{ flex: 1, fontSize: 12, fontFamily: 'JetBrains Mono, monospace' }} />
+                <button onClick={() => setShow(!show)} className="font-mono" style={{ background: 'transparent', border: '1px solid #2a2a2a', color: '#888', padding: '8px 12px', fontSize: 10 }}>
+                  {show ? 'HIDE' : 'SHOW'}
+                </button>
+              </div>
+              <div className="font-mono" style={{ fontSize: 9, color: '#666', marginTop: 6, letterSpacing: '0.1em', lineHeight: 1.4 }}>
+                STORED LOCALLY IN THIS BROWSER ONLY · NEVER SENT ANYWHERE EXCEPT CLAUDE API DIRECTLY
+              </div>
+            </div>
+
+            <div style={{ background: '#0d0d0d', border: '1px solid #1f1f1f', padding: 10, marginBottom: 16 }}>
+              <div className="font-mono" style={{ fontSize: 9, color: '#888', letterSpacing: '0.15em', lineHeight: 1.6 }}>
+                COST: ~$0.003 PER TEXT MEAL · ~$0.015 PER PHOTO MEAL<br />
+                AT 5 MEALS/DAY × 90 DAYS = ~$1.50–7 TOTAL<br />
+                ACCURACY: ~90% FOR WEIGHED TEXT, ~70% FOR PHOTOS<br />
+                🎤 VOICE INPUT IS FREE (BROWSER NATIVE)<br />
+                ⚠️ AI ESTIMATES — ALWAYS WEIGH YOUR FOOD FOR BEST RESULTS
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button onClick={() => { saveApiKey(val.trim()); onClose(); }} disabled={!val.trim()} className="font-mono"
+                style={{ flex: 1, background: val.trim() ? '#c5ff00' : '#222', color: val.trim() ? '#0a0a0a' : '#666', border: 'none', padding: '12px 16px', fontSize: 11, letterSpacing: '0.15em', fontWeight: 700, cursor: val.trim() ? 'pointer' : 'not-allowed' }}>
+                {apiKey ? '✓ UPDATE KEY' : '✓ SAVE & ENABLE'}
+              </button>
+              {apiKey && (
+                <button onClick={() => { if (confirm('Remove API key from this browser?')) { saveApiKey(''); onClose(); } }} className="font-mono"
+                  style={{ background: 'transparent', border: '1px solid #4a1a1a', color: '#ff5555', padding: '12px 16px', fontSize: 11, letterSpacing: '0.15em', fontWeight: 700 }}>
+                  REMOVE KEY
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ===== MOUNT =====
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+    document.getElementById('loading').classList.add('hidden');
+  </script>
+</body>
+</html>
